@@ -1,0 +1,226 @@
+{% load static %}
+{% load socialaccount %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Study Rooms — NexusLink</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,300;0,600;0,700;0,900;1,300;1,700&family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'style.css' %}"><link rel="stylesheet" href="{% static 'pages.css' %}">
+
+<style>
+.user-avatar-nav {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  text-decoration: none;
+  position: relative;
+  box-shadow: 0 0 0 2px var(--rust-light), 0 0 0 3.5px var(--rust);
+  transition: box-shadow 0.2s;
+}
+.user-avatar-nav:hover {
+  box-shadow: 0 0 0 2px var(--rust-light), 0 0 0 4px var(--rust);
+}
+.user-avatar-nav img {
+  width: 100%; height: 100%; object-fit: cover;
+}
+.user-avatar-fallback {
+  display: none;
+  width: 100%; height: 100%;
+  align-items: center; justify-content: center;
+  background: var(--rust); color: white;
+  font-size: 13px; font-weight: 800;
+  font-family: var(--font-body);
+}
+</style>
+</head>
+<body>
+<div class="grain"></div>
+<div class="cursor" id="cursor"></div>
+<div class="cursor-trail" id="cursorTrail"></div>
+
+<nav id="navbar">
+  <div class="nav-inner">
+    <a href="{% url 'index' %}" class="logo"><div class="logo-mark">N</div><span>NexusLink</span></a>
+    <ul class="nav-links">
+      <li><a href="{% url 'index' %}">Home</a></li>
+      <li><a href="{% url 'announcements' %}">Announcements</a></li>
+      <li><a href="{% url 'resources' %}">Resources</a></li>
+      <li><a href="{% url 'chat' %}" class="nav-link-wrap">Chat{% if unread_messages_count > 0 %}<span class="nav-badge" id="unread-msg-badge">{{ unread_messages_count }}</span>{% else %}<span class="nav-badge hidden" id="unread-msg-badge">0</span>{% endif %}</a></li>
+      <li><a href="{% url 'rooms' %}" class="active">Study Rooms</a></li>
+      <li><a href="{% url 'connect' %}" class="nav-link-wrap">Connect{% if pending_follow_count > 0 %}<span class="nav-badge" id="pending-follow-badge">{{ pending_follow_count }}</span>{% else %}<span class="nav-badge hidden" id="pending-follow-badge">0</span>{% endif %}</a></li>
+      <li><a href="{% url 'coding_challenge:problem_list' %}">Problem Solver</a></li>
+      <li><a href="{% url 'dashboard' %}">Dashboard</a></li>
+      <li><a href="{% url 'profile' %}">Profile</a></li>
+      {% if is_super_admin %}<li><a href="{% url 'manage_roles' %}" style="color:var(--rust); font-weight:800;">Admin</a></li>{% endif %}
+    </ul>
+    <div class="nav-actions">
+      {% if user.is_authenticated %}
+        <div class="avatar-dropdown-container">
+          <a href="#" class="user-avatar-nav" title="{{ user.get_full_name|default:user.username }}">
+            {% if user.socialaccount_set.all %}
+              <img src="{{ user.socialaccount_set.first.get_avatar_url }}" alt="{{ user.first_name }}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+              <span class="user-avatar-fallback">{{ user.first_name|first|upper }}{{ user.last_name|first|upper }}</span>
+            {% else %}
+              <span class="user-avatar-fallback" style="display:flex;">{{ user.first_name|first|upper }}{{ user.last_name|first|upper }}</span>
+            {% endif %}
+          </a>
+          <div class="avatar-dropdown">
+            <form method="post" action="{% url 'account_logout' %}" style="width:100%; margin:0;">
+              {% csrf_token %}
+              <button type="submit" class="dropdown-item" style="color:var(--rust); border:none; background:none; width:100%; text-align:left; font-weight:700;">Log out</button>
+            </form>
+          </div>
+        </div>
+      {% else %}
+        <a href="{% url 'account_login' %}" class="btn-ghost">Sign in</a>
+        <a href="{% url 'custom_signup' %}" class="btn-clay btn-clay--rust">Join free</a>
+      {% endif %}
+    </div>
+  </div>
+</nav>
+
+<div class="page-hero">
+  <div class="page-hero-inner reveal">
+    <p class="eyebrow">Study Rooms</p>
+    <h1>Lock in<br><em>together.</em></h1>
+    <p>Password-protected rooms for focused group study. Create one in 10 seconds, invite your group, and study without distractions.</p>
+    <div class="page-hero-actions">
+      <button class="btn-clay btn-clay--rust btn-clay--lg" onclick="document.getElementById('create-section').scrollIntoView({behavior:'smooth'})">Create a room</button>
+      <button class="btn-clay btn-clay--outline btn-clay--lg">Browse rooms</button>
+    </div>
+  </div>
+  <div class="page-hero-num">🔐</div>
+</div>
+
+<div class="page-body">
+  <div class="rooms-page-layout">
+
+    <!-- MAIN -->
+    <div class="rooms-main">
+      <div class="rooms-toolbar reveal">
+        <h2>Active Rooms <span style="font-size:14px;color:var(--muted);font-weight:400">({{ all_rooms.count }} live)</span></h2>
+        <div class="rooms-filter-tabs">
+          <button class="rft active" onclick="filterRooms(this,'all')">All</button>
+          <button class="rft" onclick="filterRooms(this,'dsa')">DSA</button>
+          <button class="rft" onclick="filterRooms(this,'webdev')">Web Dev</button>
+          <button class="rft" onclick="filterRooms(this,'dbms')">DBMS</button>
+          <button class="rft" onclick="filterRooms(this,'os')">OS</button>
+        </div>
+      </div>
+
+      <div class="rooms-page-grid">
+        {% if messages %}
+        {% for msg in messages %}
+        <div style="grid-column:1/-1;padding:12px 16px;border-radius:10px;background:{% if 'error' in msg.tags %}var(--rust-light){% else %}var(--mint-light){% endif %};font-size:13px;font-weight:600;">{{ msg }}</div>
+        {% endfor %}
+        {% endif %}
+        {% for room in all_rooms %}
+        <div class="clay-card room-page-card reveal" data-subject="{{ room.subject|lower }}">
+          <div class="rpc-top">
+            <span class="rpc-subject-pill" style="background:var(--rust-light);color:var(--rust)">{{ room.subject }}</span>
+            <span class="pill pill--green"><span class="blink-dot"></span> Live</span>
+          </div>
+          <div class="rpc-name">{{ room.name }}</div>
+          <div class="rpc-desc">{{ room.description|default:"Join to study together!"|truncatechars:100 }}</div>
+          <div class="rpc-host-row">
+            <div class="rpc-host-av" style="background:var(--rust)">{{ room.host.first_name|first|upper }}{{ room.host.last_name|first|upper }}</div>
+            <div><div class="rpc-host-name">{{ room.host.get_full_name|default:room.host.username }}</div><div class="rpc-host-role">Host</div></div>
+          </div>
+          <div class="rpc-members-row">
+            {% for m in room.memberships.all|slice:":4" %}
+            <div class="ra" style="background:var(--rust)">{{ m.user.first_name|first|upper }}</div>
+            {% endfor %}
+            <span class="rpc-count-lbl">+{{ room.memberships.count }} studying now</span>
+          </div>
+          <div class="rpc-footer">
+            {% if room.id in my_room_ids %}
+            <a href="{% url 'chat' %}" class="btn-clay btn-clay--sage" style="flex:1;text-align:center;">💬 Open chat</a>
+            {% elif room.password_hash %}
+            <button class="btn-clay btn-clay--rust" style="flex:1" onclick="askJoin('{{ room.id }}','{{ room.name|escapejs }}')">🔐 Join room</button>
+            {% else %}
+            <button class="btn-clay btn-clay--rust" style="flex:1" onclick="joinRoom('{{ room.id }}','')">➡️ Join room</button>
+            {% endif %}
+            <div class="rpc-info">🕐 {{ room.created_at|timesince }} ago</div>
+          </div>
+        </div>
+        {% empty %}
+        <div class="clay-card reveal" style="grid-column:1/-1;text-align:center;padding:40px;color:var(--muted);">
+          <div style="font-size:40px;margin-bottom:12px;">📭</div>
+          <h3 style="font-family:var(--font-display);">No rooms yet</h3>
+          <p>Be the first to create a study room!</p>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <aside class="rooms-sidebar">
+      <div class="clay-card create-room-card reveal" id="create-section">
+        <h3>Create a room</h3>
+        <form method="POST" action="{% url 'rooms' %}">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create">
+          <div class="form-field"><label>Room name</label><input type="text" name="name" placeholder="e.g. Graph Theory Marathon" required></div>
+          <div class="form-field"><label>Subject</label>
+            <select name="subject"><option>DSA</option><option>DBMS</option><option>OS</option><option>Networks</option><option>Web Dev</option><option>System Design</option></select>
+          </div>
+          <div class="form-field"><label>Description</label><textarea name="description" placeholder="What will you study in this room?"></textarea></div>
+          <div class="form-field password-field"><label>Room password</label><input type="password" name="password" placeholder="Leave blank for open room" id="room-pw"><span class="pw-eye" onclick="togglePw()">👁</span></div>
+          <div class="form-field"><label>Max members</label><select name="max_members"><option>5</option><option>10</option><option>15</option><option>20</option></select></div>
+          <button type="submit" class="btn-clay btn-clay--rust" style="width:100%">Create room</button>
+        </form>
+      </div>
+
+      <div class="clay-card active-rooms-widget reveal">
+        <h4>My rooms</h4>
+        {% for room in all_rooms %}
+        {% if room.id in my_room_ids %}
+        <div class="arw-item"><div class="arw-dot"></div><div class="arw-info"><div class="arw-name">{{ room.name }}</div><div class="arw-count">{% if room.host == user %}You're the host{% else %}Member{% endif %} · {{ room.memberships.count }} members</div></div></div>
+        {% endif %}
+        {% empty %}
+        <p style="font-size:12px;color:var(--muted);">No rooms joined yet.</p>
+        {% endfor %}
+      </div>
+    </aside>
+  </div>
+</div>
+
+<footer>
+  <div class="footer-top">
+    <div class="footer-brand"><a href="{% url 'index' %}" class="logo" style="color:var(--chalk)"><div class="logo-mark">N</div><span>NexusLink</span></a><p>The campus network that turns college into a community.</p></div>
+    <div class="footer-links">
+      <div class="fl-col"><h4>Platform</h4><a href="{% url 'resources' %}">Resource Hub</a><a href="{% url 'chat' %}">Real-time Chat</a><a href="{% url 'rooms' %}">Study Rooms</a><a href="{% url 'connect' %}">Connect Peers</a></div>
+      <div class="fl-col"><h4>Profile</h4><a href="{% url 'profile' %}">My Profile</a><a href="{% url 'profile' %}">GitHub Connect</a><a href="{% url 'profile' %}">Codeforces</a></div>
+      <div class="fl-col"><h4>Company</h4><a href="#">About</a><a href="#">Privacy</a><a href="#">Terms</a></div>
+    </div>
+  </div>
+  <div class="footer-bottom"><span>© 2026 NexusLink.</span><span>Made with ♥ in Tamil Nadu</span></div>
+</footer>
+<script src="{% static 'app.js' %}"></script>
+<script src="{% static 'notifications.js' %}"></script>
+<script>
+function askJoin(roomId, name) {
+  sessionStorage.setItem('joinRoomId', roomId);
+  if (confirm(`Join "${name}"? Enter password if required.`)) {
+    const pw = prompt('Password (leave blank if open):') || '';
+    joinRoom(roomId, pw);
+  }
+}
+function joinRoom(roomId, pw) {
+  const f = document.createElement('form');
+  f.method = 'POST'; f.action = '{% url "rooms" %}';
+  f.innerHTML = `<input name="csrfmiddlewaretoken" value="{{ csrf_token }}"><input name="action" value="join"><input name="room_id" value="${roomId}"><input name="password" value="${pw || ''}">` ;
+  document.body.appendChild(f); f.submit();
+}
+function togglePw(){const i=document.getElementById('room-pw');i.type=i.type==='password'?'text':'password';}
+function filterRooms(el, tag){
+  document.querySelectorAll('.rft').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  document.querySelectorAll('.room-page-card').forEach(card=>{
+    const subj = (card.dataset.subject || '').toLowerCase();
+    card.style.display = (tag === 'all' || subj.includes(tag)) ? '' : 'none';
+  });
+}
+</script>
+</body></html>

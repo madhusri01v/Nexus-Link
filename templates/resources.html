@@ -1,0 +1,225 @@
+{% load static %}
+{% load socialaccount %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Resources — NexusLink</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,300;0,600;0,700;0,900;1,300;1,700&family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'style.css' %}"><link rel="stylesheet" href="{% static 'pages.css' %}">
+
+<style>
+.user-avatar-nav {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  text-decoration: none;
+  position: relative;
+  box-shadow: 0 0 0 2px var(--rust-light), 0 0 0 3.5px var(--rust);
+  transition: box-shadow 0.2s;
+}
+.user-avatar-nav:hover {
+  box-shadow: 0 0 0 2px var(--rust-light), 0 0 0 4px var(--rust);
+}
+.user-avatar-nav img {
+  width: 100%; height: 100%; object-fit: cover;
+}
+.user-avatar-fallback {
+  display: none;
+  width: 100%; height: 100%;
+  align-items: center; justify-content: center;
+  background: var(--rust); color: white;
+  font-size: 13px; font-weight: 800;
+  font-family: var(--font-body);
+}
+</style>
+</head>
+<body>
+<div class="grain"></div>
+<div class="cursor" id="cursor"></div>
+<div class="cursor-trail" id="cursorTrail"></div>
+
+<nav id="navbar">
+  <div class="nav-inner">
+    <a href="{% url 'index' %}" class="logo"><div class="logo-mark">N</div><span>NexusLink</span></a>
+    <ul class="nav-links">
+      <li><a href="{% url 'announcements' %}">Announcements</a></li>
+      <li><a href="{% url 'resources' %}" class="active">Resources</a></li>
+      <li><a href="{% url 'chat' %}" class="nav-link-wrap">Chat{% if unread_messages_count > 0 %}<span class="nav-badge" id="unread-msg-badge">{{ unread_messages_count }}</span>{% else %}<span class="nav-badge hidden" id="unread-msg-badge">0</span>{% endif %}</a></li>
+      <li><a href="{% url 'rooms' %}">Study Rooms</a></li>
+      <li><a href="{% url 'connect' %}" class="nav-link-wrap">Connect{% if pending_follow_count > 0 %}<span class="nav-badge" id="pending-follow-badge">{{ pending_follow_count }}</span>{% else %}<span class="nav-badge hidden" id="pending-follow-badge">0</span>{% endif %}</a></li>
+      <li><a href="{% url 'coding_challenge:problem_list' %}">Problem Solver</a></li>
+      <li><a href="{% url 'dashboard' %}">Dashboard</a></li>
+      <li><a href="{% url 'profile' %}">Profile</a></li>
+      {% if is_super_admin %}<li><a href="{% url 'manage_roles' %}" style="color:var(--rust); font-weight:800;">Admin</a></li>{% endif %}
+    </ul>
+    <div class="nav-actions">
+      {% if user.is_authenticated %}
+        <div class="avatar-dropdown-container">
+          <a href="#" class="user-avatar-nav" title="{{ user.get_full_name|default:user.username }}">
+            {% if user.socialaccount_set.all %}
+              <img src="{{ user.socialaccount_set.first.get_avatar_url }}" alt="{{ user.first_name }}" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+              <span class="user-avatar-fallback">{{ user.first_name|first|upper }}{{ user.last_name|first|upper }}</span>
+            {% else %}
+              <span class="user-avatar-fallback" style="display:flex;">{{ user.first_name|first|upper }}{{ user.last_name|first|upper }}</span>
+            {% endif %}
+          </a>
+          <div class="avatar-dropdown">
+            <form method="post" action="{% url 'account_logout' %}" style="width:100%; margin:0;">
+              {% csrf_token %}
+              <button type="submit" class="dropdown-item" style="color:var(--rust); border:none; background:none; width:100%; text-align:left; font-weight:700;">Log out</button>
+            </form>
+          </div>
+        </div>
+      {% else %}
+        <a href="{% url 'account_login' %}" class="btn-ghost">Sign in</a>
+        <a href="{% url 'custom_signup' %}" class="btn-clay btn-clay--rust">Join free</a>
+      {% endif %}
+    </div>
+  </div>
+</nav>
+
+<!-- PAGE HERO -->
+<div class="page-hero">
+  <div class="page-hero-inner reveal">
+    <p class="eyebrow">Resource Hub</p>
+    <h1>Every note.<br><em>One place.</em></h1>
+    <p>Upload your notes for juniors. Download from seniors. The campus knowledge base that grows itself — organised by subject, year, and type.</p>
+    <div class="page-hero-actions">
+      <button class="btn-clay btn-clay--rust btn-clay--lg" onclick="document.getElementById('upload-section').scrollIntoView({behavior:'smooth'})">Upload a resource</button>
+      <button class="btn-clay btn-clay--outline btn-clay--lg">Browse all</button>
+    </div>
+  </div>
+  <div class="page-hero-num">📚</div>
+</div>
+
+<!-- PAGE BODY -->
+<div class="page-body">
+  <div class="res-page-grid">
+
+    <!-- SIDEBAR -->
+    <aside class="res-sidebar">
+      <!-- Upload card -->
+      <!-- Upload card -->
+      {% if messages %}
+        <div style="margin-bottom:20px;">
+          {% for msg in messages %}
+            <div style="padding:15px; border-radius:8px; margin-bottom:10px; background:{% if msg.tags == 'error' %}var(--sunset-light){% else %}var(--mint-light){% endif %}; font-weight:600;">{{ msg }}</div>
+          {% endfor %}
+        </div>
+      {% endif %}
+      <div class="clay-card upload-big reveal" id="upload-section">
+        <h3>Upload a resource</h3>
+        <form method="POST" action="{% url 'resources' %}" enctype="multipart/form-data">
+          {% csrf_token %}
+          <div class="upload-drop" style="position:relative; cursor:pointer;" onclick="document.getElementById('resource_file').click()">
+            <div class="upload-drop-icon">📁</div>
+            <h4 id="file-name-display">Drop your file here or click</h4>
+            <p>PDF, PPT, DOCX, ZIP supported</p>
+            <input type="file" name="resource_file" id="resource_file" style="display:none;" onchange="document.getElementById('file-name-display').innerText = this.files[0].name" required>
+            <button type="button" class="btn-clay btn-clay--rust">Browse files</button>
+          </div>
+          <div class="upload-meta">
+            <div class="form-field"><label>Subject</label><select name="subject"><option>Data Structures</option><option>DBMS</option><option>OS</option><option>Networks</option><option>System Design</option><option>Maths</option></select></div>
+            <div class="form-field"><label>Year</label><select name="semester"><option>1st Year</option><option>2nd Year</option><option>3rd Year</option><option>4th Year</option></select></div>
+            <div class="form-field" style="grid-column:span 2"><label>Resource name</label><input type="text" name="title" placeholder="e.g. DSA Advanced — Graphs & DP" required></div>
+          </div>
+          <button type="submit" class="btn-clay btn-clay--rust" style="width:100%;margin-top:16px">Upload now</button>
+        </form>
+      </div>
+
+      <!-- Filter card -->
+      <div class="clay-card res-filter-card reveal">
+        <h3>Filter</h3>
+        <div class="filter-group">
+          <label>Subject</label>
+          <button class="filter-chip active">All</button>
+          <button class="filter-chip">DSA</button>
+          <button class="filter-chip">DBMS</button>
+          <button class="filter-chip">OS</button>
+          <button class="filter-chip">Networks</button>
+          <button class="filter-chip">System Design</button>
+          <button class="filter-chip">Maths</button>
+        </div>
+        <div class="filter-group">
+          <label>Type</label>
+          <button class="filter-chip active">All</button>
+          <button class="filter-chip">Notes</button>
+          <button class="filter-chip">PYQs</button>
+          <button class="filter-chip">Slides</button>
+          <button class="filter-chip">Cheatsheet</button>
+        </div>
+        <div class="filter-group">
+          <label>Year</label>
+          <button class="filter-chip active">All</button>
+          <button class="filter-chip">1st</button>
+          <button class="filter-chip">2nd</button>
+          <button class="filter-chip">3rd</button>
+          <button class="filter-chip">4th</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN LIST -->
+    <div class="res-main reveal">
+      <div class="res-toolbar">
+        <h2>All Resources <span style="font-size:14px;color:var(--muted);font-weight:400">(48 files)</span></h2>
+        <div class="res-search">
+          <span>🔍</span>
+          <input type="text" placeholder="Search resources…">
+        </div>
+      </div>
+
+      <div class="res-cards">
+        {% for res in resources %}
+        <div class="clay-card res-card-full">
+          <div class="rcf-icon" style="background:var(--rust-light)">📄</div>
+          <div class="rcf-info">
+            <div class="rcf-name">{{ res.title }}</div>
+            <div class="rcf-meta">Uploaded by <strong>{{ res.uploader.get_full_name|default:res.uploader.username }}</strong> · {{ res.upload_date|timesince }} ago</div>
+            <div class="rcf-tags">
+              <span>{{ res.subject }}</span>
+              {% if res.semester %}<span>Semester {{ res.semester }}</span>{% endif %}
+              {% for tag in res.tags.all %}<span>{{ tag.name }}</span>{% endfor %}
+            </div>
+          </div>
+          <div class="rcf-right">
+            <div class="rcf-size">Cloud</div>
+            <div class="rcf-downloads">↓ {{ res.downloads }} downloads</div>
+            <a href="{{ res.presigned_url|default:res.file_url }}" target="_blank" style="text-decoration:none;"><button class="btn-clay btn-clay--rust btn-sm">↓ Download</button></a>
+          </div>
+        </div>
+        {% empty %}
+        <div class="clay-card">
+          <h3 style="margin-bottom:10px">No resources found.</h3>
+          <p style="color:var(--muted)">Be the first to upload a resource to Amazon S3!</p>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div class="footer-top">
+    <div class="footer-brand"><a href="{% url 'index' %}" class="logo" style="color:var(--chalk)"><div class="logo-mark">N</div><span>NexusLink</span></a><p>The campus network that turns college into a community.</p></div>
+    <div class="footer-links">
+      <div class="fl-col"><h4>Platform</h4><a href="{% url 'resources' %}">Resource Hub</a><a href="{% url 'chat' %}">Real-time Chat</a><a href="{% url 'rooms' %}">Study Rooms</a><a href="{% url 'connect' %}">Connect Peers</a></div>
+      <div class="fl-col"><h4>Profile</h4><a href="{% url 'profile' %}">My Profile</a><a href="{% url 'profile' %}">GitHub Connect</a><a href="{% url 'profile' %}">Codeforces</a></div>
+      <div class="fl-col"><h4>Company</h4><a href="#">About</a><a href="#">Privacy</a><a href="#">Terms</a></div>
+    </div>
+  </div>
+  <div class="footer-bottom"><span>© 2026 NexusLink.</span><span>Made with ♥ in Tamil Nadu</span></div>
+</footer>
+<script src="{% static 'app.js' %}"></script>
+<script src="{% static 'notifications.js' %}"></script>
+<script>
+document.querySelectorAll('.filter-chip').forEach(chip=>{
+  chip.addEventListener('click',function(){
+    this.closest('.filter-group').querySelectorAll('.filter-chip').forEach(c=>c.classList.remove('active'));
+    this.classList.add('active');
+  });
+});
+</script>
+</body></html>
